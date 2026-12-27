@@ -21,7 +21,7 @@ import { fetchInsteonConfig, removeDeviceOverride } from "../data/config";
 import { navigate } from "@ha/common/navigate";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { showAddDeviceOverrideDialog } from "./show-dialog-add-device-override";
-import { toAddressId } from "tools/address-utils";
+import { toAddressId } from "../tools/address-utils";
 
 interface DeviceRowData extends DataTableRowData {
   id: string;
@@ -182,7 +182,7 @@ export class DeviceOverridesPanel extends LitElement {
         .hasFab=${true}
         .tabs=${[
           {
-            translationKey: "utils.config_device_overrides.caption",
+            name: this.insteon.localize("utils.config_device_overrides.caption"),
             path: `/insteon`,
           },
         ]}

@@ -140,7 +140,7 @@ export class InsteonUtilsPanel extends LitElement {
           </insteon-utils-card>
           <insteon-utils-card
             .hass=${this.hass}
-            .title=${this.insteon.localize("device.actions.delete")}
+            .title=${this.insteon.localize("utils.unknown_devices.caption")}
             .action_text=${unknown_devices_action}
             .action_url=${"/insteon/unknown_devices"}
           >

@@ -275,7 +275,7 @@ export class BrokenLinksPanel extends LitElement {
         .hasFab=${false}
         .tabs=${[
           {
-            translationKey: "utils.broken_links.caption",
+            name: this.insteon.localize("utils.broken_links.caption"),
             path: `/insteon`,
           },
         ]}
