@@ -332,7 +332,8 @@
       "caption": "Add X10 device",
       "success": "X10 device successfully added",
       "error": {
-        "duplicate_device": "Duplicate device: A device exists with the same Housecode and Unitcode"
+        "duplicate_device": "Duplicate device: A device exists with the same Housecode and Unitcode",
+        "not_added": "The X10 device could not be added. Please check your entries and try again."
       },
       "fields": {
         "housecode": "Housecode",
