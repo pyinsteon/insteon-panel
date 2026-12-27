@@ -1,16 +1,20 @@
 import { mdiDatabaseRefreshOutline, mdiDeleteOutline, mdiLinkPlus } from "@mdi/js";
 import type { TemplateResult } from "lit";
-import { LitElement, html } from "lit";
-import { customElement, property, state } from "lit/decorators";
+import { LitElement, html, nothing } from "lit";
+import { customElement, property, query, state } from "lit/decorators";
 import memoizeOne from "memoize-one";
 import type {
   DataTableRowData,
   DataTableColumnContainer,
+  SelectionChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
 import "@ha/layouts/hass-tabs-subpage-data-table";
+import type { HaTabsSubpageDataTable } from "@ha/layouts/hass-tabs-subpage-data-table";
+import "@ha/components/ha-button";
 import "@ha/components/ha-fab";
 import "@ha/components/ha-card";
 import "@ha/components/ha-button-menu";
+import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import type { HomeAssistant } from "@ha/types";
 import type { Insteon } from "../data/insteon";
 import type { BrokenLink } from "../data/config";
@@ -29,8 +33,12 @@ import {
   createALDBRecord,
 } from "../data/device";
 import { showInsteonALDBRecordDialog } from "../device/aldb/show-dialog-insteon-aldb-record";
+import type { BrokenLinkAction } from "./broken-link-batch";
+import { canRepair, deletedRecord, missingRecord } from "./broken-link-batch";
+import { showBrokenLinksDialog } from "./show-dialog-broken-links";
 
 interface BrokenLinkRowData extends DataTableRowData {
+  id: string;
   address: string;
   device_name: string;
   mem_addr: number;
@@ -57,6 +65,10 @@ export class BrokenLinksPanel extends LitElement {
   @state() private _broken_links: BrokenLink[] = [];
 
   @state() private _any_aldb_status_loading: boolean = false;
+
+  @state() private _selected: string[] = [];
+
+  @query("hass-tabs-subpage-data-table", true) private _table!: HaTabsSubpageDataTable;
 
   private _refreshDevicesTimeoutHandle?: number;
 
@@ -148,6 +160,9 @@ export class BrokenLinksPanel extends LitElement {
     }
     const broken_link_list: BrokenLinkRowData[] = broken_links.map((broken_link) => {
       const linkRowData: BrokenLinkRowData = {
+        id: `${broken_link.address}-${broken_link.mem_addr}`,
+        // A link that could not be verified must not be created or deleted
+        selectable: canRepair(broken_link.status),
         address: broken_link.address,
         device_name: broken_link.device_name,
         mem_addr: broken_link.mem_addr,
@@ -178,7 +193,7 @@ export class BrokenLinksPanel extends LitElement {
         },
       ];
     }
-    if (status === "missing_controller" || status === "missing_responder") {
+    if (canRepair(status)) {
       return [
         {
           path: mdiLinkPlus,
@@ -207,20 +222,7 @@ export class BrokenLinksPanel extends LitElement {
   }
 
   private async _handleDeleteRecord(record: BrokenLinkRowData) {
-    const aldb_record: ALDBRecord = {
-      mem_addr: record.mem_addr,
-      in_use: false,
-      is_controller: record.is_controller,
-      highwater: record.highwater,
-      group: record.group,
-      target: record.target,
-      target_name: record.target_name,
-      data1: record.data1,
-      data2: record.data2,
-      data3: record.data3,
-      dirty: true,
-    };
-    await changeALDBRecord(this.hass, record.address, aldb_record);
+    await changeALDBRecord(this.hass, record.address, deletedRecord(record));
     showConfirmationDialog(this, {
       title: "Delete record",
       text: this.insteon.localize("utils.broken_links.remove_record") + record.device_name,
@@ -230,28 +232,12 @@ export class BrokenLinksPanel extends LitElement {
   }
 
   private async _handleCreateRecord(record: BrokenLinkRowData) {
-    // The new record is the complement of the surviving half, with the
-    // same data defaults pyinsteon uses for its own default links.
-    const creating_controller = !record.is_controller;
-    const aldb_rec: ALDBRecord = {
-      mem_addr: 0,
-      in_use: true,
-      is_controller: creating_controller,
-      highwater: false,
-      group: record.group,
-      target: record.address,
-      target_name: "",
-      data1: 255,
-      data2: 28,
-      data3: creating_controller ? record.group : 1,
-      dirty: true,
-    };
     this._selected_device = record.target;
     showInsteonALDBRecordDialog(this, {
       hass: this.hass,
       insteon: this.insteon,
       schema: aldbNewRecordSchema(this.insteon),
-      record: aldb_rec,
+      record: missingRecord(record),
       title: this.insteon.localize("aldb.actions.new"),
       require_change: false,
       callback: async (aldb_rec) => this._handleRecordCreate(aldb_rec),
@@ -262,6 +248,42 @@ export class BrokenLinksPanel extends LitElement {
     await createALDBRecord(this.hass, this._selected_device, rec);
     await writeALDB(this.hass, this._selected_device);
     this._selected_device = "";
+  }
+
+  private _handleSelectionChanged(ev: HASSDomEvent<SelectionChangedEvent>) {
+    this._selected = ev.detail.value;
+  }
+
+  private _handleSelectedAction(action: BrokenLinkAction) {
+    const selected = new Set(this._selected);
+    showBrokenLinksDialog(this, {
+      insteon: this.insteon,
+      action,
+      links: this._insteonBrokenLinks(this._broken_links).filter((row) => selected.has(row.id)),
+      finished: () => {
+        this._table?.clearSelection();
+        this._getBrokenLinks();
+      },
+    });
+  }
+
+  private _selectionButton(action: BrokenLinkAction, icon: string): TemplateResult {
+    const label = this.insteon.localize(`utils.broken_links.batch.${action}.action`);
+    if (this.narrow) {
+      return html`<ha-icon-button
+        .label=${label}
+        .path=${icon}
+        @click=${() => this._handleSelectedAction(action)}
+      ></ha-icon-button>`;
+    }
+    return html`<ha-button
+      appearance="plain"
+      size="small"
+      variant=${action === "delete" ? "danger" : "brand"}
+      @click=${() => this._handleSelectedAction(action)}
+    >
+      ${label}
+    </ha-button>`;
   }
 
   protected render(): TemplateResult | void {
@@ -283,7 +305,16 @@ export class BrokenLinksPanel extends LitElement {
           ? this.insteon.localize("utils.aldb_loading_long")
           : undefined}
         backPath="/insteon/utils"
+        selectable
+        .selected=${this._selected.length}
+        @selection-changed=${this._handleSelectionChanged}
       >
+        ${this._selected.length
+          ? html`<div slot="selection-bar">
+              ${this._selectionButton("create", mdiLinkPlus)}
+              ${this._selectionButton("delete", mdiDeleteOutline)}
+            </div>`
+          : nothing}
       </hass-tabs-subpage-data-table>
     `;
   }
