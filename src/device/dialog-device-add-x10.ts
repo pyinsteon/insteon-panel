@@ -115,6 +115,8 @@ class DialogInsteonDeviceAddX10 extends LitElement {
   private _valueChanged(ev: CustomEvent) {
     this._formData = ev.detail.value;
     if (this._formData?.platform === "light") {
+      // The number field also accepts decimals
+      this._formData.dim_steps = Math.trunc(this._formData.dim_steps ?? 0);
       if (!this._formData.dim_steps) {
         this._formData.dim_steps = 22;
       }

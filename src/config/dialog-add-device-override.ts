@@ -1,13 +1,12 @@
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { css, html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators";
-import "@ha/components/ha-code-editor";
 import { createCloseHeading } from "@ha/components/ha-dialog";
 import { haStyleDialog } from "@ha/resources/styles";
 import type { HomeAssistant } from "@ha/types";
 import type { Insteon } from "../data/insteon";
-import type { InsteonDeviceOverride } from "data/config";
-import { addDeviceOverride, DeviceOverrideSchema } from "data/config";
+import type { InsteonDeviceOverride } from "../data/config";
+import { addDeviceOverride, DeviceOverrideSchema } from "../data/config";
 import "@ha/components/ha-form/ha-form";
 import "@ha/components/ha-button";
 import type { AddDeviceOverrideDialogParams } from "./show-dialog-add-device-override";
@@ -58,7 +57,7 @@ class DialogAddDeviceOverride extends LitElement {
         @closed="${this._close}"
         .heading=${createCloseHeading(this.hass!, String(this._title))}
       >
-        ${this._error ? html`<ha-alert alertType="error">${this._error}</ha-alert>` : ""}
+        ${this._error ? html`<ha-alert alert-type="error">${this._error}</ha-alert>` : ""}
         <div class="form">
           <ha-form
             .data=${this._formData}

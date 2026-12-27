@@ -8,6 +8,7 @@ vi.mock("@ha/components/ha-button", () => ({}));
 vi.mock("@ha/components/ha-alert", () => ({}));
 vi.mock("@ha/resources/styles", () => ({ haStyleDialog: [] }));
 
+import { X10DeviceSchema } from "../src/data/config";
 import { localize } from "../src/localize/localize";
 import "../src/device/dialog-device-add-x10";
 
@@ -89,5 +90,29 @@ describe("dialog-device-add-x10", () => {
     );
     expect(callback).not.toHaveBeenCalled();
     expect(el.shadowRoot!.querySelector("ha-dialog")).not.toBeNull();
+  });
+
+  it.each([
+    [1.5, 1],
+    [22.9, 22],
+    [0.5, 22],
+    [undefined, 22],
+    [255, 255],
+  ])("sends %s dimmer steps as the whole number %i", async (typed, dim_steps) => {
+    const callWS = vi.fn(async () => undefined);
+    const { el } = await open(callWS);
+    await submitWith(el, { ...lamp, dim_steps: typed });
+    expect(callWS).toHaveBeenCalledExactlyOnceWith({
+      type: "insteon/device/add_x10",
+      x10_device: { housecode: "c", unitcode: 5, platform: "light", dim_steps },
+    });
+  });
+
+  it("offers only the dimmer steps that a light can have", () => {
+    const steps = X10DeviceSchema("light").find((field) => field.name === "dim_steps");
+    expect(steps).toMatchObject({
+      selector: { number: { min: 1, max: 255 } },
+      default: 22,
+    });
   });
 });
