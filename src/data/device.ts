@@ -176,6 +176,19 @@ export const subscribeAldbLoading = (
     device_address: address,
   });
 
+export interface AllAldbNotification {
+  type: "status" | "unsubscribed";
+  is_loading?: boolean;
+}
+
+export const subscribeAllAldbStatus = (
+  hass: HomeAssistant,
+  callback: (message: AllAldbNotification) => void,
+): Promise<() => Promise<void>> =>
+  hass.connection.subscribeMessage<AllAldbNotification>(callback, {
+    type: "insteon/aldb/notify_all",
+  });
+
 export const aldbNewRecordSchema = (insteon: Insteon): HaFormSchema[] => [
   {
     name: "mode",

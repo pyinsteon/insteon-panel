@@ -3,18 +3,9 @@ import { css, html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators";
 import type { HomeAssistant } from "@ha/types";
 import type { Insteon, InsteonDevice } from "../data/insteon";
+import { chipStyles, linkStatusKind } from "./link-status-chip";
 
 const hex = (value: number): string => "0x" + value.toString(16).padStart(2, "0").toUpperCase();
-
-const statusKind = (status: string): "ok" | "warn" | "bad" => {
-  if (status === "loaded") {
-    return "ok";
-  }
-  if (status === "loading" || status === "partial") {
-    return "warn";
-  }
-  return "bad";
-};
 
 @customElement("insteon-device-header")
 export class InsteonDeviceHeader extends LitElement {
@@ -74,7 +65,7 @@ export class InsteonDeviceHeader extends LitElement {
         <span class="address">${device.address}</span>
       </div>
       <div class="chips">
-        <span class="chip ${statusKind(device.aldb_status)}">
+        <span class="chip ${linkStatusKind(device.aldb_status)}">
           ${localize("device.overview.fields.aldb_status")}:
           ${localize("aldb.status." + device.aldb_status)}
         </span>
@@ -162,33 +153,7 @@ export class InsteonDeviceHeader extends LitElement {
         gap: 6px;
       }
 
-      .chip {
-        border-radius: 999px;
-        padding: 3px 12px;
-        font-size: 13px;
-        line-height: 1.4;
-        background-color: var(--secondary-background-color);
-        color: var(--secondary-text-color);
-        border: 1px solid var(--divider-color);
-      }
-
-      .chip.ok {
-        background-color: var(--ha-color-fill-success-quiet-resting);
-        color: var(--ha-color-on-success-normal);
-        border-color: var(--ha-color-border-success-normal);
-      }
-
-      .chip.warn {
-        background-color: var(--ha-color-fill-warning-quiet-resting);
-        color: var(--ha-color-on-warning-normal);
-        border-color: var(--ha-color-border-warning-normal);
-      }
-
-      .chip.bad {
-        background-color: var(--ha-color-fill-danger-quiet-resting);
-        color: var(--ha-color-on-danger-normal);
-        border-color: var(--ha-color-border-danger-normal);
-      }
+      ${chipStyles}
 
       .details {
         display: grid;
