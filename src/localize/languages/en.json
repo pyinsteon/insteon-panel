@@ -227,7 +227,6 @@
       "load": "Reading from the device may take a while.",
       "write": "Writing changes to the device may will take a while.",
       "add_default_links": "Changes will be made to this device and your modem.",
-      "wake_up": "Because this is a battery operated device, the process will run in the background the next time the device wakes up.",
       "delete": "This will remove the device from Home Assistant and from the Insteon modem. You will no longer be able to control this device.",
       "unsaved": "You have changes that have not been writen to the device. Are you sure you want to leave?"
     },
@@ -301,6 +300,38 @@
         "aldb_status": "Link database",
         "buttons": "Buttons"
       }
+    },
+    "wake": {
+      "title": "Wake {name}",
+      "title_loading": "Wake the device",
+      "how": {
+        "mini_remote": "Hold the Set button until the light blinks, then let go. It will stay awake for about three minutes. Do this only once, and don't press Set on another device while it's awake, or the two will link.",
+        "leak_sensor": "Hold the Set button for about three seconds until the light blinks, then let go. Do this only once, and don't press Set on another device while it's awake, or the two will link.",
+        "other": "This device sleeps to save battery. Check its manual for how to wake it. Home Assistant will also start automatically the next time the device sends an update on its own."
+      },
+      "status": {
+        "starting": "Preparing…",
+        "waiting": "Waiting for the device to wake up",
+        "working": "The device is awake. Keep it near other Insteon devices until this finishes."
+      },
+      "done": {
+        "load": "Done. Links were read from the device.",
+        "write": "Done. Your changes are saved to the device.",
+        "add_default_links": "Done. Default links are saved to the device."
+      },
+      "incomplete": {
+        "load": "Not all links were read yet. Wake the device again. If nothing happens, close this window and load the links again.",
+        "write": "Not all changes are on the device yet. Close this window, check the link database, and make the missing changes again.",
+        "add_default_links": "Not all default links are on the device yet. Close this window and add the default links again."
+      },
+      "background": {
+        "load_properties": "Home Assistant will read the properties when the device wakes up. It doesn't report when this finishes, so reopen this page a few minutes after waking the device.",
+        "write_properties": "Home Assistant will write the properties when the device wakes up. It doesn't report when this finishes, so reopen this page a few minutes after waking the device.",
+        "add_default_links": "Home Assistant will add the default links when the device wakes up. This window can't check whether that worked, so check the link database a few minutes after waking the device."
+      },
+      "unsaved": "Changes may still show as unsaved until then. Don't discard them, or they won't be written.",
+      "close": "You can close this window anytime. This keeps running in the background unless Home Assistant restarts.",
+      "error": "Home Assistant couldn't start this. Please try again."
     },
     "remove_all_refs": {
       "title": "Delete All References",

@@ -45,6 +45,8 @@ import {
 import type { InsteonScene } from "../data/scene";
 import { fetchInsteonScenes } from "../data/scene";
 import { paneState } from "./pane-state";
+import { showInsteonWakeDeviceDialog } from "./show-dialog-insteon-wake-device";
+import type { WakeAction } from "./wake-device";
 import type { AttributedLinks, ButtonLinks, LinkRow, RowDetail } from "./link-rows";
 import {
   attributeRecords,
@@ -336,7 +338,7 @@ class InsteonDeviceOverviewPage extends LitElement {
     if (!ok) {
       return;
     }
-    await this._runAldbAction(() => loadALDB(this.hass, this._device!.address));
+    await this._runAldbAction("load", loadALDB);
   }
 
   private async _addDefaultLinks() {
@@ -348,17 +350,28 @@ class InsteonDeviceOverviewPage extends LitElement {
     if (!ok) {
       return;
     }
-    await this._runAldbAction(() => addDefaultLinks(this.hass, this._device!.address));
+    await this._runAldbAction("add_default_links", addDefaultLinks);
   }
 
-  private async _runAldbAction(action: () => Promise<void>) {
-    if (this._device!.is_battery) {
-      await showAlertDialog(this, { text: this.insteon.localize("common.warn.wake_up") });
+  private async _runAldbAction(
+    action: WakeAction,
+    request: (hass: HomeAssistant, address: string) => Promise<void>,
+  ) {
+    const { address, is_battery } = this._device!;
+    this._watch();
+    if (is_battery) {
+      showInsteonWakeDeviceDialog(this, {
+        hass: this.hass,
+        insteon: this.insteon,
+        deviceId: this.deviceId!,
+        action,
+        start: () => request(this.hass, address),
+      });
+      return;
     }
     this._aldbLoading = true;
-    this._watch();
     try {
-      await action();
+      await request(this.hass, address);
       await this._refreshDevice();
       if (this._device?.aldb_status !== "loading") {
         this._aldbLoading = false;

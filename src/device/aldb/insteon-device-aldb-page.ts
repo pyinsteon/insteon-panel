@@ -34,6 +34,8 @@ import "./insteon-aldb-data-table";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import type { RowClickedEvent } from "@ha/components/data-table/ha-data-table";
 import { showConfirmationDialog, showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
+import { showInsteonWakeDeviceDialog } from "../show-dialog-insteon-wake-device";
+import type { WakeAction } from "../wake-device";
 import { showInsteonALDBRecordDialog } from "./show-dialog-insteon-aldb-record";
 import { navigate } from "@ha/common/navigate";
 import "@ha/components/ha-button-menu";
@@ -272,15 +274,40 @@ class InsteonDeviceALDBPage extends LitElement {
   }
 
   private async _load() {
-    if (this._device!.is_battery) {
-      await showAlertDialog(this, {
-        text: this.insteon.localize("common.warn.wake_up"),
-      });
-    }
     this._subscribe();
-    loadALDB(this.hass, this._device!.address);
+    this._start("load", loadALDB);
     this._isLoading = true;
     this._records = [];
+  }
+
+  private async _start(
+    action: WakeAction,
+    request: (hass: HomeAssistant, address: string) => Promise<void>,
+  ) {
+    const { address, is_battery } = this._device!;
+    const start = () => request(this.hass, address);
+    if (!is_battery) {
+      start();
+      return;
+    }
+    const shown = await showInsteonWakeDeviceDialog(this, {
+      hass: this.hass,
+      insteon: this.insteon,
+      deviceId: this.deviceId!,
+      action,
+      start,
+      failed: () => {
+        if (this._device?.address === address) {
+          this._unsubscribe();
+          this._isLoading = false;
+          this._getRecords();
+        }
+      },
+    });
+    if (!shown && this._device?.address === address) {
+      this._isLoading = false;
+      this._getRecords();
+    }
   }
 
   private async _onShowHideUnusedClicked() {
@@ -303,13 +330,8 @@ class InsteonDeviceALDBPage extends LitElement {
   }
 
   private async _write() {
-    if (this._device!.is_battery) {
-      await showAlertDialog(this, {
-        text: this.insteon.localize("common.warn.wake_up"),
-      });
-    }
     this._subscribe();
-    writeALDB(this.hass, this._device!.address);
+    this._start("write", writeALDB);
     this._isLoading = true;
     this._records = [];
   }
@@ -327,13 +349,8 @@ class InsteonDeviceALDBPage extends LitElement {
   }
 
   private async _addDefaultLinks() {
-    if (this._device!.is_battery) {
-      await showAlertDialog(this, {
-        text: this.insteon.localize("common.warn.wake_up"),
-      });
-    }
     this._subscribe();
-    addDefaultLinks(this.hass, this._device!.address);
+    this._start("add_default_links", addDefaultLinks);
     this._records = [];
   }
 
@@ -440,6 +457,7 @@ class InsteonDeviceALDBPage extends LitElement {
     if (!this.hass) {
       return;
     }
+    this._unsubscribe();
     this._subscribed = subscribeAldbLoading(this.hass, this._device!.address, (message) =>
       this._handleMessage(message),
     );

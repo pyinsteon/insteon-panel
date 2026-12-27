@@ -17,6 +17,8 @@ import { navigate } from "@ha/common/navigate";
 import "@ha/components/ha-button-menu";
 import { haStyle } from "@ha/resources/styles";
 import "./insteon-properties-data-table";
+import { showInsteonWakeDeviceDialog } from "../show-dialog-insteon-wake-device";
+import type { WakeAction } from "../wake-device";
 import { showInsteonPropertyDialog } from "./show-dialog-insteon-property";
 import memoizeOne from "memoize-one";
 import { deviceTabs } from "../device-tabs";
@@ -190,9 +192,8 @@ class InsteonDevicePropertiesPage extends LitElement {
 
   private async _load() {
     if (this._device!.is_battery) {
-      await showAlertDialog(this, {
-        text: this.insteon.localize("common.warn.wake_up"),
-      });
+      this._wakeDevice("load_properties", loadProperties);
+      return;
     }
     this._showWait = true;
     try {
@@ -206,6 +207,20 @@ class InsteonDevicePropertiesPage extends LitElement {
     this._showWait = false;
   }
 
+  private _wakeDevice(
+    action: WakeAction,
+    request: (hass: HomeAssistant, address: string) => Promise<void>,
+  ) {
+    const address = this._device!.address;
+    showInsteonWakeDeviceDialog(this, {
+      hass: this.hass,
+      insteon: this.insteon,
+      deviceId: this.deviceId!,
+      action,
+      start: () => request(this.hass, address),
+    });
+  }
+
   private async _onWritePropertiesClick() {
     await showConfirmationDialog(this, {
       text: this.insteon!.localize("common.warn.write"),
@@ -217,9 +232,8 @@ class InsteonDevicePropertiesPage extends LitElement {
 
   private async _write() {
     if (this._device!.is_battery) {
-      await showAlertDialog(this, {
-        text: this.insteon.localize("common.warn.wake_up"),
-      });
+      this._wakeDevice("write_properties", writeProperties);
+      return;
     }
     this._showWait = true;
     try {

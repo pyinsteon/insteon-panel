@@ -28,6 +28,8 @@ import {
 import { buttonTitle, plateLayout } from "../device/plate-layout";
 import { insteonAddress, modemAddress, normalizeAddress } from "../device/registry-lookup";
 import { paneState } from "../device/pane-state";
+import { showInsteonWakeDeviceDialog } from "../device/show-dialog-insteon-wake-device";
+import type { WakeAction } from "../device/wake-device";
 import { modemLinkNeeds } from "../device/reporting-groups";
 import { hasModemLinkGaps, modemLinkGaps } from "./modem-links";
 
@@ -185,6 +187,21 @@ export class ModemLinksPanel extends LitElement {
     );
   }
 
+  private _wakeDevice(
+    row: ModemLinkRow,
+    action: WakeAction,
+    request: (hass: HomeAssistant, address: string) => Promise<void>,
+  ) {
+    showInsteonWakeDeviceDialog(this, {
+      hass: this.hass,
+      insteon: this.insteon,
+      deviceId: row.id,
+      action,
+      start: () => request(this.hass, row.address),
+      failed: () => this._stopWatching(row.address),
+    });
+  }
+
   private async _handleAddDefaultLinks(row: ModemLinkRow) {
     const ok = await showConfirmationDialog(this, {
       text: this.insteon.localize("common.warn.add_default_links"),
@@ -194,10 +211,11 @@ export class ModemLinksPanel extends LitElement {
     if (!ok) {
       return;
     }
-    if (row.battery) {
-      await showAlertDialog(this, { text: this.insteon.localize("common.warn.wake_up") });
-    }
     this._watchThenRefresh(row);
+    if (row.battery) {
+      this._wakeDevice(row, "add_default_links", addDefaultLinks);
+      return;
+    }
     try {
       await addDefaultLinks(this.hass, row.address);
       const device = await fetchInsteonDevice(this.hass, row.id);
@@ -223,10 +241,11 @@ export class ModemLinksPanel extends LitElement {
     if (!ok) {
       return;
     }
-    if (row.battery) {
-      await showAlertDialog(this, { text: this.insteon.localize("common.warn.wake_up") });
-    }
     this._watchThenRefresh(row);
+    if (row.battery) {
+      this._wakeDevice(row, "load", loadALDB);
+      return;
+    }
     try {
       await loadALDB(this.hass, row.address);
       const device = await fetchInsteonDevice(this.hass, row.id);
