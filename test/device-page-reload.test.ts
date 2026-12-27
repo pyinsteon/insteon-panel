@@ -132,6 +132,7 @@ describe("device pages reload when the router reuses them", () => {
     await settle(el);
     expect(el._device.address).toBe("22.22.22");
     expect(el._records.map((r: any) => r.target)).toEqual(["22.22.22"]);
+    expect(el.shadowRoot.querySelector("insteon-aldb-data-table").device.address).toBe("22.22.22");
     expect(tabPaths(el)).toEqual([
       "/insteon/device/overview/dev-2",
       "/insteon/device/properties/dev-2",

@@ -169,6 +169,7 @@ class InsteonDeviceALDBPage extends LitElement {
             .insteon=${this.insteon}
             .hass=${this.hass}
             .narrow=${this.narrow!}
+            .device=${this._device}
             .records=${this._records!}
             @row-click=${this._handleRowClicked}
             .isLoading=${this._isLoading}

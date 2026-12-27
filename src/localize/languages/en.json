@@ -360,6 +360,7 @@
       "responder": "Responder"
     },
     "no_data": "The All-Link Database has not been loaded. Please load from the device.",
+    "not_in_use": "Not in use",
     "is_loading": "The All-Link Database is loading. This may take up to 20 minutes.",
     "actions": {
       "manage": "All-Link Database",
