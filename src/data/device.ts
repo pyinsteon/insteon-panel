@@ -350,3 +350,9 @@ export const rampRateSchema: HaFormSelectSchema = {
   required: true,
   type: "select",
 };
+
+// Ramp rate 0 is a valid 9 minute ramp that the device properties form does not offer.
+export const RAMP_RATE_OPTIONS: [string, string][] = [...rampRateSchema.options, ["0", "540"]] as [
+  string,
+  string,
+][];

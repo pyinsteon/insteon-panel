@@ -1,5 +1,5 @@
 import type { ALDBRecord } from "../../data/device";
-import { rampRateSchema } from "../../data/device";
+import { RAMP_RATE_OPTIONS } from "../../data/device";
 import type { InsteonDevice } from "../../data/insteon";
 import { plateLayout } from "../plate-layout";
 
@@ -9,10 +9,10 @@ export type LinkLevel =
   | { kind: "switch"; on: boolean };
 
 const RAMP_SECONDS = new Map<number, number>(
-  rampRateSchema.options.map(([code, seconds]) => [Number(code), Number(seconds)]),
+  RAMP_RATE_OPTIONS.map(([code, seconds]) => [Number(code), Number(seconds)]),
 );
 
-const fanSpeed = (data1: number) => {
+export const fanSpeed = (data1: number) => {
   if (data1 === 0) {
     return "off";
   }

@@ -56,8 +56,11 @@ describe("link level", () => {
     expect(linkLevel(record({ data1: 1 }), dimmer)).toMatchObject({ percent: 1 });
   });
 
+  it("reads ramp rate 0 as 9 minutes, like the scene editor", () => {
+    expect(linkLevel(record({ data2: 0 }), dimmer)).toMatchObject({ seconds: 540 });
+  });
+
   it("leaves out a ramp rate that has no known time", () => {
-    expect(linkLevel(record({ data2: 0 }), dimmer)).toMatchObject({ seconds: undefined });
     expect(linkLevel(record({ data2: 200 }), dimmer)).toMatchObject({ seconds: undefined });
   });
 

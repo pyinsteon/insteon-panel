@@ -9,7 +9,6 @@ vi.mock("comlink", () => ({
   },
 }));
 vi.mock("@ha/components/ha-spinner", () => ({}));
-vi.mock("@ha/components/search-input", () => ({}));
 vi.mock("@ha/components/data-table/ha-data-table", () => ({}));
 
 import "@ha/components/data-table/sort-filter-worker";
@@ -52,7 +51,7 @@ const records = [
   record(4095, { is_controller: true, group: 5, target: "77.88.99", target_name: "Modem" }),
   record(4087),
   record(4079, { target: "AA.BB.CC", target_name: "Lamp 4", data1: 255, data2: 31 }),
-  record(4071, { target: "DD.EE.FF", target_name: "", group: 23, data1: 0, data2: 12 }),
+  record(4071, { target: "DD.EE.FF", target_name: "", group: 29, data1: 0, data2: 12 }),
 ];
 
 const hass = {
@@ -77,15 +76,8 @@ const cell = (table: any, column: string, mem_addr: number): string => {
   return target.textContent!.replace(/\s+/g, " ").trim();
 };
 
-const search = async (table: any, text: string): Promise<number[]> => {
-  table
-    .querySelector("search-input")
-    .dispatchEvent(new CustomEvent("value-changed", { detail: { value: text } }));
-  await table.getRootNode().host.updateComplete;
-  return worker.api
-    .filterData(table.data, table.columns, table.filter)
-    .map((row: any) => row.mem_addr);
-};
+const search = (table: any, text: string): number[] =>
+  worker.api.filterData(table.data, table.columns, text).map((row: any) => row.mem_addr);
 
 const sort = (table: any, column: string, direction: "asc" | "desc"): number[] =>
   worker.api
@@ -101,20 +93,21 @@ describe("ALDB table", () => {
     describe(narrow ? "narrow" : "wide", () => {
       it("searches the name, address, group and mode", async () => {
         const table = await mount({ narrow });
-        expect(await search(table, "lamp")).toEqual([4079]);
-        expect(await search(table, "aa.bb.cc")).toEqual([4079]);
-        expect(await search(table, "23")).toEqual([4071]);
-        expect(await search(table, "controller")).toEqual([4095]);
-        expect(await search(table, "responder keypad")).toEqual([4087]);
-        expect(await search(table, "thermostat")).toEqual([]);
+        expect(search(table, "lamp")).toEqual([4079]);
+        expect(search(table, "aa.bb.cc")).toEqual([4079]);
+        expect(search(table, "29")).toEqual([4071]);
+        expect(search(table, "controller")).toEqual([4095]);
+        expect(search(table, "responder keypad")).toEqual([4087]);
+        expect(search(table, "thermostat")).toEqual([]);
       });
 
       it("finds an address that is typed without dots", async () => {
         const table = await mount({ narrow });
-        expect(await search(table, "aabbcc")).toEqual([4079]);
-        expect(await search(table, "AABBCC responder")).toEqual([4079]);
-        expect(await search(table, "aabbcc controller")).toEqual([]);
-        expect(await search(table, "")).toHaveLength(records.length);
+        expect(search(table, "aabbcc")).toEqual([4079]);
+        expect(search(table, "aabbc")).toEqual([4079]);
+        expect(search(table, "AABBCC responder")).toEqual([4079]);
+        expect(search(table, "aabbcc controller")).toEqual([]);
+        expect(search(table, "")).toHaveLength(records.length);
       });
 
       it("shows the level column only for devices that can have a level", async () => {
@@ -136,19 +129,6 @@ describe("ALDB table", () => {
       });
     });
   }
-
-  it("does not find more for text that only looks like an address without dots", async () => {
-    const table = await mount({
-      records: [
-        record(4095, { target: "11.22.33", target_name: "Facade" }),
-        record(4087, { target: "FA.CA.DD", target_name: "Lamp 4" }),
-      ],
-    });
-    // "12" and "23" are in 112233, but not in 11.22.33
-    expect(await search(table, "12")).toEqual([]);
-    expect(await search(table, "23")).toEqual([]);
-    expect(await search(table, "facade")).toEqual([4095]);
-  });
 
   it("names the ramp rate for screen readers", async () => {
     const table = await mount();

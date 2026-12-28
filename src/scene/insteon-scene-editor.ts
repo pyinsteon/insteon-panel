@@ -43,7 +43,8 @@ import { haStyle } from "@ha/resources/styles";
 import type { HomeAssistant, Route } from "@ha/types";
 import "@ha/panels/config/ha-config-section";
 import type { Insteon, InsteonDevice } from "../data/insteon";
-import { fetchInsteonDevice, rampRateSchema } from "../data/device";
+import { fetchInsteonDevice, RAMP_RATE_OPTIONS } from "../data/device";
+import { fanSpeed } from "../device/aldb/link-level";
 import { insteonAddress, normalizeAddress } from "../device/registry-lookup";
 import { deviceButtonTitle } from "../device/plate-layout";
 import type { InsteonScene, InsteonSceneDeviceData, InsteonSceneLinkData } from "../data/scene";
@@ -98,12 +99,6 @@ const INCLUDED_DOMAINS = ["switch", "fan", "light", "lock"];
 
 const DEFAULT_RAMP_RATE = 28;
 
-// Ramp rate 0 is a valid 9 minute ramp that the device properties form does not offer.
-const RAMP_RATE_OPTIONS: [string, string][] = [...rampRateSchema.options, ["0", "540"]] as [
-  string,
-  string,
-][];
-
 const FAN_SPEEDS = { off: 0x00, low: 0x40, medium: 0xc0, high: 0xff };
 
 const controlKind = (entityId: string): SceneControlKind => {
@@ -118,15 +113,6 @@ const controlKind = (entityId: string): SceneControlKind => {
       return "on_off";
   }
 };
-
-const fanSpeed = (data1: number): number =>
-  data1 === 0
-    ? FAN_SPEEDS.off
-    : data1 < 0x80
-      ? FAN_SPEEDS.low
-      : data1 < 0xff
-        ? FAN_SPEEDS.medium
-        : FAN_SPEEDS.high;
 
 const toPercent = (data1: number): number => Math.round((data1 * 100) / 255);
 
@@ -520,7 +506,7 @@ export class InsteonSceneEditor extends KeyboardShortcutMixin(LitElement) {
       case "dimmer":
         return { on_level: toPercent(entity.data1), ramp_rate: String(entity.data2) };
       case "fan":
-        return { speed: String(fanSpeed(entity.data1)) };
+        return { speed: String(FAN_SPEEDS[fanSpeed(entity.data1)]) };
       default:
         return { state: entity.data1 > 0 ? "255" : "0" };
     }
