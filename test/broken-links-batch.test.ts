@@ -25,11 +25,13 @@ const A = "1A.00.01";
 const B = "1A.00.02";
 const C = "1A.00.03";
 const REMOTE = "1A.00.04";
+const MODEM = "1A.00.05";
 const NAMES: Record<string, string> = {
   [A]: "Lamp A",
   [B]: "Lamp B",
   [C]: "Lamp C",
   [REMOTE]: "Remote",
+  [MODEM]: "Modem",
 };
 
 const rec = (over: Partial<ALDBRecord>): ALDBRecord => ({
@@ -98,7 +100,11 @@ class FakeBackend {
       devices: Object.fromEntries(
         Object.keys(this.devices).map((address) => [
           "id-" + address,
-          { id: "id-" + address, identifiers: [["insteon", address]] },
+          {
+            id: "id-" + address,
+            identifiers: [["insteon", address]],
+            model: address === MODEM ? "2413U (0x03, 0x15)" : "2477D (0x01, 0x20)",
+          },
         ]),
       ),
       connection: { subscribeMessage: vi.fn(async () => async () => {}) },
@@ -109,6 +115,9 @@ class FakeBackend {
         this.calls.push(`${type} ${address}`);
         if (this.fail?.(type, address)) {
           throw new Error("failed");
+        }
+        if (!this.devices[address]) {
+          throw { code: "not_found", message: "Device not found" };
         }
         return this._handle(type, this.devices[address], msg);
       },
@@ -318,6 +327,14 @@ describe("changing the links of a device", () => {
     expect(await run(device)).toEqual({ outcome: "still_loading" });
   });
 
+  it("keeps waiting while the connection is lost for a while", async () => {
+    backend.add(A, [rec({})]);
+    const lost = Date.now() + 2000;
+    backend.fail = () => Date.now() >= lost && Date.now() < lost + 360000;
+    const [device] = planChanges([link(A, B)], "delete");
+    expect(await run(device)).toEqual({ outcome: "written", written: 1 });
+  });
+
   it("does not trust a rejected write command and leaves nothing pending", async () => {
     backend.add(A, [rec({})]);
     backend.fail = (type) => type === "aldb/write";
@@ -327,8 +344,19 @@ describe("changing the links of a device", () => {
     expect(backend.devices[A].records).toEqual([rec({})]);
   });
 
+  it("does not wait for a device that was removed meanwhile", async () => {
+    backend.add(A, [rec({})], { neverReloads: true });
+    const [device] = planChanges([link(A, B)], "delete");
+    const finished = vi.fn();
+    changeDevice(backend.hass(), device).then(finished);
+    await vi.advanceTimersByTimeAsync(10000);
+    delete backend.devices[A];
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(finished).toHaveBeenCalledWith({ outcome: "unconfirmed" });
+  });
+
   it("does not report a device as finished when its status can't be read any more", async () => {
-    backend.add(A, [rec({})]);
+    backend.add(A, [rec({})], { neverReloads: true });
     backend.fail = (type) => type === "device/get" && backend.devices[A].status === "loading";
     const [device] = planChanges([link(A, B)], "delete");
     expect(await run(device)).toEqual({ outcome: "still_loading" });
@@ -385,6 +413,35 @@ describe("dialog-broken-links", () => {
     expect(text(el)).toContain("Delete 1 link from 1 device?");
     expect(el.shadowRoot.querySelector("ha-alert").title).toBe("Remote");
     expect(text(el)).toContain("possibly asleep");
+  });
+
+  it("keeps the links that let the modem control a device, and says why", async () => {
+    const access = { target: MODEM, group: 0, is_controller: false };
+    const report = { target: MODEM, mem_addr: 0x0ff7 };
+    backend.add(MODEM, []);
+    backend.add(A, [rec(access), rec(report)]);
+    const links = [
+      link(A, MODEM, access, "missing_controller"),
+      link(A, MODEM, { mem_addr: 0x0ff7 }),
+    ];
+    const el = await open(links, "delete");
+    expect(text(el)).toContain("Delete 1 link from 1 device?");
+    expect(text(el)).toContain("1 link is kept");
+    button(el, "Delete")!.click();
+    await vi.advanceTimersByTimeAsync(30000);
+    await el.updateComplete;
+    const left = backend.devices[A].records.filter((record) => record.in_use);
+    expect(left).toEqual([rec(access)]);
+    expect(text(el)).toContain("1 link deleted");
+    expect(text(el)).toContain("1 link is kept");
+  });
+
+  it("creates the modem's half of a link that it needs to control a device", async () => {
+    const access = { target: MODEM, group: 0, is_controller: false };
+    backend.add(MODEM, []);
+    backend.add(A, [rec(access)]);
+    const el = await open([link(A, MODEM, access, "missing_controller")], "create");
+    expect(text(el)).toContain("Create 1 link on 1 device?");
   });
 
   it("offers nothing to confirm when no device can be written", async () => {

@@ -155,7 +155,7 @@
       "batch": {
         "checking": "Checking the selected devices",
         "nothing": "None of the selected links can be changed now.",
-        "skipped": "These devices will be left unchanged:",
+        "skipped": "These links will be left unchanged:",
         "links": "{count, plural, one {# link} other {# links}}",
         "stop": "Stop",
         "stopping": "Stopping",
@@ -186,6 +186,7 @@
           "pending": "This device has unwritten changes. Write or undo them on its All-Link Database tab first.",
           "changed": "The links of this device have changed. Reload this page and try again.",
           "unreadable": "Could not read this device.",
+          "modem_link": "{total, plural, one {# link is} other {# links are}} kept, because the modem may not be able to control this device without {total, plural, one {it} other {them}}. To delete anyway, use the menu of each row.",
           "not_started": "Stopped before this device."
         }
       }

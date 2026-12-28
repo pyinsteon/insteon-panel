@@ -10,7 +10,7 @@ import type { HassDialog } from "@ha/dialogs/make-dialog-manager";
 import { haStyleDialog } from "@ha/resources/styles";
 import type { HomeAssistant } from "@ha/types";
 import type { DeviceChanges, DeviceResult, SkipReason } from "./broken-link-batch";
-import { changeDevice, checkDevice, planChanges } from "./broken-link-batch";
+import { changeDevice, checkDevice, isModemAccess, planChanges } from "./broken-link-batch";
 import type { BrokenLinksDialogParams } from "./show-dialog-broken-links";
 
 interface SkippedDevice {
@@ -44,16 +44,27 @@ export class DialogBrokenLinks extends LitElement implements HassDialog<BrokenLi
     this._skipped = [];
     this._results = [];
     this._stopped = false;
-    const planned = planChanges(params.links, params.action);
+    const kept = params.links.filter(
+      (link) => params.action === "delete" && isModemAccess(this.hass, link),
+    );
+    const planned = planChanges(
+      params.links.filter((link) => !kept.includes(link)),
+      params.action,
+    );
     const reasons = await Promise.all(planned.map((device) => checkDevice(this.hass, device)));
     if (this._params !== params) {
       return;
     }
     this._devices = planned.filter((_device, index) => !reasons[index]);
-    this._skipped = planned.flatMap((device, index) => {
-      const reason = reasons[index];
-      return reason ? [{ device, reason }] : [];
-    });
+    this._skipped = [
+      ...planned.flatMap((device, index) => {
+        const reason = reasons[index];
+        return reason ? [{ device, reason }] : [];
+      }),
+      ...planChanges(kept, params.action).map(
+        (device): SkippedDevice => ({ device, reason: "modem_link" }),
+      ),
+    ];
     this._phase = "confirm";
   }
 

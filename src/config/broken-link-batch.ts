@@ -9,7 +9,7 @@ import {
   resetALDB,
   writeALDB,
 } from "../data/device";
-import { insteonDeviceByAddress, normalizeAddress } from "../device/registry-lookup";
+import { insteonDeviceByAddress, modemAddress, normalizeAddress } from "../device/registry-lookup";
 
 export type BrokenLinkAction = "create" | "delete";
 
@@ -19,7 +19,13 @@ export interface DeviceChanges {
   records: ALDBRecord[];
 }
 
-export type SkipReason = "battery" | "not_loaded" | "pending" | "changed" | "unreadable";
+export type SkipReason =
+  | "battery"
+  | "not_loaded"
+  | "pending"
+  | "changed"
+  | "unreadable"
+  | "modem_link";
 
 export type DeviceResult =
   | { outcome: "written" | "failed" | "failed_pending"; written: number }
@@ -67,6 +73,17 @@ export const deletedRecord = (link: BrokenLink): ALDBRecord => ({
   data3: link.data3,
   dirty: true,
 });
+
+// Newer devices ignore a modem that they hold no responder link to. Without that
+// link they have to be linked again by hand.
+export const isModemAccess = (hass: HomeAssistant, link: BrokenLink): boolean => {
+  const modem = modemAddress(hass.devices, insteonDeviceByAddress(hass.devices, link.address));
+  return (
+    !link.is_controller &&
+    modem !== undefined &&
+    normalizeAddress(link.target) === normalizeAddress(modem)
+  );
+};
 
 const linkKey = (link: LinkIdentity): string =>
   `${normalizeAddress(link.target)}/${link.group}/${link.is_controller}`;
@@ -169,8 +186,16 @@ const sleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-const fetchStatus = async (hass: HomeAssistant, address: string): Promise<string> =>
-  (await fetchInsteonDevice(hass, insteonDeviceByAddress(hass.devices, address)!.id)).aldb_status;
+// Home Assistant closes the connection of a hidden tab after a while and opens it
+// again later. So a failed request says nothing about the device, unless it is gone.
+const fetchStatus = async (hass: HomeAssistant, address: string): Promise<string> => {
+  try {
+    const { id } = insteonDeviceByAddress(hass.devices, address)!;
+    return (await fetchInsteonDevice(hass, id)).aldb_status;
+  } catch (err: any) {
+    return err?.code === "not_found" ? "unknown" : "loading";
+  }
+};
 
 // The backend reads the database back after a write. Waiting for that keeps the
 // devices strictly one after another.
@@ -228,7 +253,7 @@ export const changeDevice = async (
   } catch (_err) {
     await dropOwnChanges(hass, device);
     // Without an answer the device may still be busy, so don't call it finished.
-    const status = await fetchStatus(hass, device.address).catch(() => "loading");
+    const status = await fetchStatus(hass, device.address);
     return { outcome: status === "loading" ? "still_loading" : "unconfirmed" };
   }
 };
