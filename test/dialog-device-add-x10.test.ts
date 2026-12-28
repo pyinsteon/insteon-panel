@@ -92,6 +92,24 @@ describe("dialog-device-add-x10", () => {
     expect(el.shadowRoot!.querySelector("ha-dialog")).not.toBeNull();
   });
 
+  it("forgets the error of a second click on OK when it opens again", async () => {
+    const callWS = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce({ code: "duplicate", message: "Duplicate X10 device" });
+    const { el } = await open(callWS);
+    el._formData = lamp;
+    const buttons = el.shadowRoot!.querySelectorAll("ha-button");
+    buttons[buttons.length - 1].click();
+    buttons[buttons.length - 1].click();
+    await settle(el);
+    expect(callWS).toHaveBeenCalledTimes(2);
+    await el.showDialog({ hass: el.hass, insteon: el.insteon, title: "", callback: vi.fn() });
+    await settle(el);
+    expect(el.shadowRoot!.querySelector("ha-dialog")).not.toBeNull();
+    expect(errorText(el)).toBeUndefined();
+  });
+
   it.each([
     [1.5, 1],
     [22.9, 22],

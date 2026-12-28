@@ -38,6 +38,7 @@ class DialogInsteonDeviceAddX10 extends LitElement {
     this.insteon = params.insteon;
     this._callback = params.callback;
     this._title = params.title;
+    this._error = undefined;
     this._opened = true;
   }
 
