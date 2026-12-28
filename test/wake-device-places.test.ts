@@ -37,10 +37,10 @@ vi.mock("../src/device/properties/show-dialog-insteon-property", () => ({
   showInsteonPropertyDialog: vi.fn(),
 }));
 vi.mock("../src/device/show-dialog-insteon-wake-device", () => ({
-  showInsteonWakeDeviceDialog: vi.fn(async () => true),
+  showInsteonWakeDeviceDialog: vi.fn(),
 }));
 
-import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
+import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import "../src/config/modem-links-panel";
 import "../src/device/aldb/insteon-device-aldb-page";
 import "../src/device/insteon-device-overview-page";
@@ -174,7 +174,7 @@ describe("places that wake a battery device", () => {
     vi.clearAllMocks();
   });
 
-  it.each(places)("%s: %s opens the dialog, which sends the request", async (...place) => {
+  it.each(places)("%s: %s hands the request to the dialog", async (...place) => {
     const [tag, action, run, request] = place;
     const { el, sent } = await mount(tag, true);
     await run(el);
@@ -206,6 +206,79 @@ describe("places that wake a battery device", () => {
     await settle(el);
     await el._handleBackTapped();
     expect(sent).toEqual(["insteon/aldb/write 22.22.22"]);
+  });
+
+  it("keeps a queued write when the links are shown again and the page is left", async () => {
+    const { el, sent } = await mount("insteon-device-aldb-page", true);
+    await el._onWriteALDBClick();
+    await dialog().start();
+    await el._onShowHideUnusedClicked();
+    expect(el._records).toHaveLength(1);
+    await el._handleBackTapped();
+    expect(sent).toEqual(["insteon/aldb/write 22.22.22"]);
+  });
+
+  it.each(["_handleRecordChange", "_handleRecordCreate"])(
+    "asks before leaving the link database page after a later %s, unless it was refused",
+    async (change) => {
+      const { el } = await mount("insteon-device-aldb-page", true);
+      await el._onWriteALDBClick();
+      await dialog().start();
+      vi.mocked(showConfirmationDialog).mockClear();
+      el.hass.callWS.mockRejectedValueOnce(new Error("refused"));
+      await expect(el[change]({})).rejects.toThrow("refused");
+      await settle(el);
+      expect(el._records).toHaveLength(1);
+      await el._handleBackTapped();
+      expect(showConfirmationDialog).not.toHaveBeenCalled();
+      await el[change]({});
+      await settle(el);
+      await el._handleBackTapped();
+      expect(showConfirmationDialog).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("asks before leaving the link database page when a powered device has unsaved changes", async () => {
+    const { el } = await mount("insteon-device-aldb-page", false);
+    await el._onWriteALDBClick();
+    await el._onShowHideUnusedClicked();
+    vi.mocked(showConfirmationDialog).mockClear();
+    await el._handleBackTapped();
+    expect(showConfirmationDialog).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a queued write when the properties page is left, but asks after a later change", async () => {
+    const { el, sent } = await mount("insteon-device-properties-page", true);
+    await el._onWritePropertiesClick();
+    await dialog().start();
+    await settle(el);
+    await el._handleBackTapped();
+    expect(sent).toEqual(["insteon/properties/write 22.22.22"]);
+    vi.mocked(showConfirmationDialog).mockClear();
+    await el._handlePropertyChange("x", 2);
+    await settle(el);
+    await el._handleBackTapped();
+    expect(showConfirmationDialog).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a queued write when a later change was refused", async () => {
+    const { el, sent } = await mount("insteon-device-properties-page", true);
+    await el._onWritePropertiesClick();
+    await dialog().start();
+    el.hass.callWS.mockRejectedValueOnce(new Error("refused"));
+    await expect(el._handlePropertyChange("x", 2)).rejects.toThrow("refused");
+    await el._handleBackTapped();
+    expect(sent).toEqual(["insteon/properties/write 22.22.22"]);
+  });
+
+  it("asks before leaving the properties page when the write was refused", async () => {
+    const { el } = await mount("insteon-device-properties-page", true);
+    await el._onWritePropertiesClick();
+    el.hass.callWS.mockRejectedValueOnce(new Error("refused"));
+    await expect(dialog().start()).rejects.toThrow("refused");
+    vi.mocked(showConfirmationDialog).mockClear();
+    await el._handleBackTapped();
+    expect(showConfirmationDialog).toHaveBeenCalledOnce();
   });
 
   it("shows the links again when the request failed", async () => {

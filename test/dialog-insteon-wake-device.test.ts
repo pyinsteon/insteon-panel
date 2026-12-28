@@ -478,6 +478,16 @@ describe("dialog-insteon-wake-device", () => {
     expect(el.shadowRoot!.querySelector("ha-wa-dialog")).toBeNull();
   });
 
+  it("stops following when it is done, so a later read can't change the result", async () => {
+    const { el, params, unsub, alert, send } = await setup("load");
+    await el.showDialog(params);
+    await send(true, false);
+    expect(await alert()).toBe("success");
+    expect(unsub).toHaveBeenCalledOnce();
+    await send(true, false, false);
+    expect(await alert()).toBe("success");
+  });
+
   it("shows nothing of an earlier device", async () => {
     const first = await setup("load");
     await first.el.showDialog(first.params);

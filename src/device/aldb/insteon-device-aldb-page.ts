@@ -87,6 +87,8 @@ class InsteonDeviceALDBPage extends LitElement {
 
   private _showUnusedAvailable = false;
 
+  private _queuedWrite?: string;
+
   private _tabs = memoizeOne((deviceId: string) => deviceTabs(this.insteon.localize, deviceId));
 
   protected willUpdate(changedProps: PropertyValues) {
@@ -280,7 +282,7 @@ class InsteonDeviceALDBPage extends LitElement {
     this._records = [];
   }
 
-  private async _start(
+  private _start(
     action: WakeAction,
     request: (hass: HomeAssistant, address: string) => Promise<void>,
   ) {
@@ -290,12 +292,17 @@ class InsteonDeviceALDBPage extends LitElement {
       start();
       return;
     }
-    const shown = await showInsteonWakeDeviceDialog(this, {
+    showInsteonWakeDeviceDialog(this, {
       hass: this.hass,
       insteon: this.insteon,
       deviceId: this.deviceId!,
       action,
-      start,
+      start: async () => {
+        await start();
+        if (action === "write") {
+          this._queuedWrite = address;
+        }
+      },
       failed: () => {
         if (this._device?.address === address) {
           this._unsubscribe();
@@ -304,10 +311,6 @@ class InsteonDeviceALDBPage extends LitElement {
         }
       },
     });
-    if (!shown && this._device?.address === address) {
-      this._isLoading = false;
-      this._getRecords();
-    }
   }
 
   private async _onShowHideUnusedClicked() {
@@ -355,13 +358,20 @@ class InsteonDeviceALDBPage extends LitElement {
   }
 
   private async _handleRecordChange(record: ALDBRecord) {
-    changeALDBRecord(this.hass, this._device!.address, record);
-    this._getRecords();
+    await this._changeRecords(changeALDBRecord, record);
   }
 
   private async _handleRecordCreate(record: ALDBRecord) {
-    createALDBRecord(this.hass, this._device!.address, record);
-    this._getRecords();
+    await this._changeRecords(createALDBRecord, record);
+  }
+
+  private async _changeRecords(request: typeof changeALDBRecord, record: ALDBRecord) {
+    try {
+      await request(this.hass, this._device!.address, record);
+      this._queuedWrite = undefined;
+    } finally {
+      this._getRecords();
+    }
   }
 
   private async _handleRowClicked(ev: HASSDomEvent<RowClickedEvent>) {
@@ -380,7 +390,8 @@ class InsteonDeviceALDBPage extends LitElement {
   }
 
   private async _handleBackTapped(): Promise<void> {
-    if (this._dirty()) {
+    // Leaving with "discard" would also cancel a write that waits for the device to wake up
+    if (this._dirty() && this._queuedWrite !== this._device!.address) {
       await showConfirmationDialog(this, {
         title: this.insteon!.localize("common.unsaved.title"),
         text: this.insteon!.localize("common.unsaved.message"),

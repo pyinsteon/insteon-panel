@@ -206,7 +206,7 @@ class DialogInsteonWakeDevice extends LitElement {
   }
 
   private _handleMessage(params: InsteonWakeDeviceDialogParams, message: AldbNotification): void {
-    if (!this._isCurrent(params) || message.type === "unsubscribed") {
+    if (!this._isCurrent(params) || this._status === "done" || message.type === "unsubscribed") {
       return;
     }
     clearTimeout(this._settleTimeout);
@@ -221,9 +221,7 @@ class DialogInsteonWakeDevice extends LitElement {
         this._updateLinksLoaded(params);
       }
     }
-    if (this._status !== "done") {
-      this._status = "working";
-    }
+    this._status = "working";
     if (this._finished) {
       this._settleTimeout = window.setTimeout(() => this._checkResult(params), SETTLE_TIME);
     }
@@ -257,6 +255,9 @@ class DialogInsteonWakeDevice extends LitElement {
         return;
       }
       this._status = done ? "done" : "incomplete";
+      if (done) {
+        this._stopFollowing();
+      }
     }
   }
 

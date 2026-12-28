@@ -63,6 +63,8 @@ class InsteonDevicePropertiesPage extends LitElement {
 
   private _advancedAvailable = false;
 
+  private _queuedWrite?: string;
+
   private _tabs = memoizeOne((deviceId: string) => deviceTabs(this.insteon.localize, deviceId));
 
   protected willUpdate(changedProps: PropertyValues) {
@@ -232,7 +234,10 @@ class InsteonDevicePropertiesPage extends LitElement {
 
   private async _write() {
     if (this._device!.is_battery) {
-      this._wakeDevice("write_properties", writeProperties);
+      this._wakeDevice("write_properties", async (hass, address) => {
+        await writeProperties(hass, address);
+        this._queuedWrite = address;
+      });
       return;
     }
     this._showWait = true;
@@ -283,11 +288,13 @@ class InsteonDevicePropertiesPage extends LitElement {
 
   private async _handlePropertyChange(name: string, value: any) {
     await changeProperty(this.hass, this._device!.address, name, value);
+    this._queuedWrite = undefined;
     this._getProperties();
   }
 
   private _handleBackTapped = async () => {
-    if (this._dirty()) {
+    // Leaving with "discard" would also cancel a write that waits for the device to wake up
+    if (this._dirty() && this._queuedWrite !== this._device!.address) {
       await showConfirmationDialog(this, {
         title: this.insteon!.localize("common.unsaved.title"),
         text: this.insteon!.localize("common.unsaved.message"),
