@@ -48,6 +48,8 @@ const entries = [
 ];
 
 let statuses: Record<string, string>;
+// Like the backend, a subscription only watches the devices known when it starts
+let watched: string[];
 let mounted: any;
 
 const flush = async (el: any) => {
@@ -63,6 +65,8 @@ const mount = async (callWS?: (msg: any) => Promise<unknown>) => {
     connection: {
       subscribeMessage: vi.fn(async (callback: (message: any) => void) => {
         el.notify = callback;
+        watched = Object.keys(statuses);
+        callback({ type: "status", is_loading: false });
         return unsub;
       }),
     },
@@ -84,9 +88,15 @@ const mount = async (callWS?: (msg: any) => Promise<unknown>) => {
   document.body.appendChild(el);
   mounted = el;
   await el.updateComplete;
-  el.notify({ type: "status", is_loading: false });
   registry.update(entries);
   return el;
+};
+
+const setStatus = (el: any, id: string, status: string) => {
+  statuses[id] = status;
+  if (watched.includes(id)) {
+    el.notify({ type: "status", is_loading: status === "loading" });
+  }
 };
 
 const table = (el: any) => el.shadowRoot.querySelector("hass-tabs-subpage-data-table");
@@ -228,17 +238,36 @@ describe("insteon-devices-panel link status", () => {
     expect(shown(el)["1A.00.02"]).toBe("Loaded");
   });
 
-  it("reads the status of a device that was added later, not on every registry change", async () => {
+  it("reads nothing again when the registry changes without a new device", async () => {
     const el = await mount();
     await flush(el);
     registry.update([...entries]);
-    await vi.advanceTimersByTimeAsync(5000);
+    registry.update(entries.slice(1));
+    await vi.advanceTimersByTimeAsync(20000);
     expect(el.hass.callWS).toHaveBeenCalledTimes(3);
-    statuses["dev-4"] = "loading";
+    expect(el.hass.connection.subscribeMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a device that is added later until its database is loaded", async () => {
+    const el = await mount();
+    await flush(el);
+    statuses["dev-4"] = "empty";
     registry.update([...entries, entry("dev-4", "1A.00.04", "Lamp 4")]);
     await vi.advanceTimersByTimeAsync(5000);
     await el.updateComplete;
+    expect(shown(el)["1A.00.04"]).toBe("Not loaded");
+    setStatus(el, "dev-4", "loading");
+    await vi.advanceTimersByTimeAsync(5000);
+    await el.updateComplete;
     expect(shown(el)["1A.00.04"]).toBe("Loading");
+    const calls = el.hass.callWS.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(el.hass.callWS).toHaveBeenCalledTimes(calls);
+    setStatus(el, "dev-4", "loaded");
+    await vi.advanceTimersByTimeAsync(5000);
+    await el.updateComplete;
+    expect(shown(el)["1A.00.04"]).toBe("Loaded");
+    expect(el.unsub).toHaveBeenCalledTimes(1);
   });
 
   it("still lists devices and statuses when the notification is refused", async () => {

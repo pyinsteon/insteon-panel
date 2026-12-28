@@ -65,6 +65,8 @@ export class InsteonDevicesPanel extends LitElement {
 
   private _unsubs?: UnsubscribeFunc[];
 
+  private _linkStatusSubscription?: Promise<UnsubscribeFunc | undefined>;
+
   public firstUpdated(changedProperties) {
     super.firstUpdated(changedProperties);
 
@@ -103,33 +105,45 @@ export class InsteonDevicesPanel extends LitElement {
       return;
     }
 
-    // One status message is always sent on subscribing. The first refresh covers it.
-    let firstMessage = true;
-    const linkStatusSubscription = subscribeAllAldbStatus(this.hass, (message) => {
-      if (!firstMessage && message.type === "status") {
-        this._refreshLinkStatus();
-      }
-      firstMessage = false;
-    }).catch(() => undefined);
-    let firstDevices = true;
-
     this._unsubs = [
-      () => linkStatusSubscription.then((unsub) => unsub?.()).catch(() => undefined),
+      () => this._unsubscribeLinkStatus(),
       subscribeAreaRegistry(this.hass.connection, (areas) => {
         this._areas = areas;
       }),
       subscribeDeviceRegistry(this.hass.connection, (entries) => {
+        const known = new Set(this._devices.map((device) => device.id));
         this._devices = entries.filter(
           (device) =>
             device.config_entries &&
             device.config_entries.includes(this.insteon.config_entry.entry_id),
         );
-        if (firstDevices || this._devices.some((device) => !(device.id in this._linkStatus))) {
-          firstDevices = false;
-          this._refreshLinkStatus();
+        if (
+          !this._linkStatusSubscription ||
+          this._devices.some((device) => !known.has(device.id))
+        ) {
+          this._subscribeLinkStatus();
         }
       }),
     ];
+  }
+
+  // The backend only watches the devices it knows when subscribing, so this is called
+  // again for a new device. It always sends one status message, which starts the first read.
+  private _subscribeLinkStatus() {
+    this._unsubscribeLinkStatus();
+    this._linkStatusSubscription = subscribeAllAldbStatus(this.hass, (message) => {
+      if (message.type === "status") {
+        this._refreshLinkStatus();
+      }
+    }).catch(() => {
+      this._refreshLinkStatus();
+      return undefined;
+    });
+  }
+
+  private _unsubscribeLinkStatus() {
+    this._linkStatusSubscription?.then((unsub) => unsub?.()).catch(() => undefined);
+    this._linkStatusSubscription = undefined;
   }
 
   // The status message does not say which device changed, so all are read again,
