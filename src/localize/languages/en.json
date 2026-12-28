@@ -475,7 +475,7 @@
       "grouped_on": "Grouped on",
       "two_groups_on": "Two groups on",
       "resume_dim_on": "Dimmers only: turn on at the last brightness, not the on level",
-      "rf_disable_on": "Do not send by radio, only repeat other devices' messages",
+      "rf_disable_on": "Do not send messages by radio",
       "powerline_disable_on": "Powerline disable on",
       "tend_on": "TEND on",
       "x10_off": "X10 off",
