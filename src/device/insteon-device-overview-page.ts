@@ -138,7 +138,10 @@ class InsteonDeviceOverviewPage extends LitElement {
       if (this.deviceId !== token) {
         return;
       }
-      showAlertDialog(this, { text: this.insteon.localize("common.error.device_not_found") });
+      // navigate() closes open dialogs, so wait until the message is closed
+      await showAlertDialog(this, {
+        text: this.insteon.localize("common.error.device_not_found"),
+      });
       navigate("/insteon/devices");
       return;
     }
