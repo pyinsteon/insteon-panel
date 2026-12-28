@@ -155,7 +155,7 @@ export class UnknownDevicesPanel extends LitElement {
         .hasFab=${false}
         .tabs=${[
           {
-            translationKey: "utils.unknown_devices.caption",
+            name: this.insteon.localize("utils.unknown_devices.caption"),
             path: `/insteon`,
           },
         ]}

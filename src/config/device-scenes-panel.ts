@@ -194,7 +194,7 @@ export class DeviceScenesPanel extends LitElement {
         .hasFab=${false}
         .tabs=${[
           {
-            translationKey: "utils.device_scenes.caption",
+            name: this.insteon.localize("utils.device_scenes.caption"),
             path: `/insteon`,
           },
         ]}

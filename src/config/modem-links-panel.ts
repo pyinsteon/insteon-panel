@@ -308,7 +308,7 @@ export class ModemLinksPanel extends LitElement {
         .localizeFunc=${this.hass.localize}
         .mainPage=${false}
         .hasFab=${false}
-        .tabs=${[{ translationKey: "utils.modem_links.caption", path: "/insteon" }]}
+        .tabs=${[{ name: this.insteon.localize("utils.modem_links.caption"), path: "/insteon" }]}
         .noDataText=${this.insteon.localize(
           this._scanning ? "utils.modem_links.scanning" : "utils.modem_links.none",
         )}
