@@ -1,14 +1,13 @@
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { css, html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators";
-import "@ha/components/ha-code-editor";
 import { createCloseHeading } from "@ha/components/ha-dialog";
 import "@ha/components/ha-button";
 import { haStyleDialog } from "@ha/resources/styles";
 import type { HomeAssistant } from "@ha/types";
 import type { Insteon, InsteonX10Device } from "../data/insteon";
-import { X10DeviceSchema } from "data/config";
-import { addX10Device } from "data/device";
+import { X10DeviceSchema } from "../data/config";
+import { addX10Device } from "../data/device";
 import type { HaFormDataContainer } from "@ha/components/ha-form/types";
 import "@ha/components/ha-form/ha-form";
 import "@ha/components/ha-alert";
@@ -39,6 +38,7 @@ class DialogInsteonDeviceAddX10 extends LitElement {
     this.insteon = params.insteon;
     this._callback = params.callback;
     this._title = params.title;
+    this._error = undefined;
     this._opened = true;
   }
 
@@ -53,7 +53,7 @@ class DialogInsteonDeviceAddX10 extends LitElement {
         @closed="${this._close}"
         .heading=${createCloseHeading(this.hass!, this._title!)}
       >
-        ${this._error ? html`<ha-alert alertType="error">${this._error}</ha-alert>` : ""}
+        ${this._error ? html`<ha-alert alert-type="error">${this._error}</ha-alert>` : ""}
         <div class="form">
           <ha-form
             .data=${this._haFormData()}
@@ -92,12 +92,18 @@ class DialogInsteonDeviceAddX10 extends LitElement {
     if (x10_device.dim_steps === null) {
       x10_device.dim_steps = 0;
     }
+    // ha-form returns the unit code as text, but Home Assistant only accepts a number.
+    x10_device.unitcode = Number(x10_device.unitcode) as InsteonX10Device["unitcode"];
     try {
       await addX10Device(this.hass!, x10_device);
       this._close();
       await this._callback!();
-    } catch {
-      this._error = this.insteon!.localize("device.add_x10.error.duplicate_device");
+    } catch (err: any) {
+      this._error = this.insteon!.localize(
+        err?.code === "duplicate"
+          ? "device.add_x10.error.duplicate_device"
+          : "device.add_x10.error.not_added",
+      );
     }
   }
 
@@ -110,6 +116,8 @@ class DialogInsteonDeviceAddX10 extends LitElement {
   private _valueChanged(ev: CustomEvent) {
     this._formData = ev.detail.value;
     if (this._formData?.platform === "light") {
+      // The number field also accepts decimals
+      this._formData.dim_steps = Math.trunc(this._formData.dim_steps ?? 0);
       if (!this._formData.dim_steps) {
         this._formData.dim_steps = 22;
       }

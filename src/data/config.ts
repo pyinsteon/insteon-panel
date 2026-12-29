@@ -120,9 +120,7 @@ export const X10DeviceSchema = (platform: string | undefined): HaFormSchema[] =>
   let dim_steps: HaFormSchema;
   platform === "light"
     ? (dim_steps = {
-        type: "integer",
-        valueMin: -1,
-        valueMax: 255,
+        selector: { number: { min: 1, max: 255, mode: "box" } },
         name: "dim_steps",
         required: true,
         default: 22,
