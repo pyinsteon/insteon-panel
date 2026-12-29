@@ -1,8 +1,8 @@
 import { mdiPlus } from "@mdi/js";
 import type { UnsubscribeFunc } from "home-assistant-js-websocket";
 import type { TemplateResult } from "lit";
-import { html, LitElement } from "lit";
-import { customElement, property } from "lit/decorators";
+import { html, LitElement, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators";
 import memoizeOne from "memoize-one";
 import type {
   DataTableColumnContainer,
@@ -17,8 +17,11 @@ import type { HomeAssistant, Route } from "@ha/types";
 import type { DeviceRegistryEntry } from "@ha/data/device_registry";
 import { subscribeDeviceRegistry } from "@ha/data/device_registry";
 import type { Insteon } from "./data/insteon";
+import { fetchInsteonDevice, subscribeAllAldbStatus } from "./data/device";
+import "./device/link-status-chip";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
+import { throttle } from "@ha/common/util/throttle";
 import type { AreaRegistryEntry } from "@ha/data/area_registry";
 import { subscribeAreaRegistry } from "@ha/data/area_registry";
 import { showInsteonAddDeviceDialog } from "./device/show-dialog-insteon-add-device";
@@ -34,7 +37,15 @@ interface DeviceRowData extends DataTableRowData {
   description: string;
   model: string;
   area: string;
+  aldb_status?: string;
+  link_status?: string;
+  link_status_order?: number;
 }
+
+const LINK_STATUS_REFRESH_MS = 5000;
+
+// Sorting ascending lists the devices that need attention first.
+const LINK_STATUS_ORDER = ["failed", "empty", "partial", "unknown", "loading", "loaded"];
 
 @customElement("insteon-devices-panel")
 export class InsteonDevicesPanel extends LitElement {
@@ -48,9 +59,13 @@ export class InsteonDevicesPanel extends LitElement {
 
   @property({ type: Array }) private _devices: DeviceRegistryEntry[] = [];
 
+  @state() private _linkStatus: Record<string, string> = {};
+
   private _areas: AreaRegistryEntry[] = [];
 
   private _unsubs?: UnsubscribeFunc[];
+
+  private _linkStatusSubscription?: Promise<UnsubscribeFunc | undefined>;
 
   public firstUpdated(changedProperties) {
     super.firstUpdated(changedProperties);
@@ -82,6 +97,7 @@ export class InsteonDevicesPanel extends LitElement {
       }
       this._unsubs = undefined;
     }
+    this._refreshLinkStatus.cancel();
   }
 
   private _getDevices() {
@@ -90,18 +106,62 @@ export class InsteonDevicesPanel extends LitElement {
     }
 
     this._unsubs = [
+      () => this._unsubscribeLinkStatus(),
       subscribeAreaRegistry(this.hass.connection, (areas) => {
         this._areas = areas;
       }),
       subscribeDeviceRegistry(this.hass.connection, (entries) => {
+        const known = new Set(this._devices.map((device) => device.id));
         this._devices = entries.filter(
           (device) =>
             device.config_entries &&
             device.config_entries.includes(this.insteon.config_entry.entry_id),
         );
+        if (
+          !this._linkStatusSubscription ||
+          this._devices.some((device) => !known.has(device.id))
+        ) {
+          this._subscribeLinkStatus();
+        }
       }),
     ];
   }
+
+  // The backend only watches the devices it knows when subscribing, so this is called
+  // again for a new device. It always sends one status message, which starts the first read.
+  private _subscribeLinkStatus() {
+    this._unsubscribeLinkStatus();
+    this._linkStatusSubscription = subscribeAllAldbStatus(this.hass, (message) => {
+      if (message.type === "status") {
+        this._refreshLinkStatus();
+      }
+    }).catch(() => {
+      this._refreshLinkStatus();
+      return undefined;
+    });
+  }
+
+  private _unsubscribeLinkStatus() {
+    this._linkStatusSubscription?.then((unsub) => unsub?.()).catch(() => undefined);
+    this._linkStatusSubscription = undefined;
+  }
+
+  // The status message does not say which device changed, so all are read again,
+  // at most once per interval. The backend answers from memory.
+  private _refreshLinkStatus = throttle(async () => {
+    const statuses = await Promise.all(
+      this._devices.map(async ({ id }): Promise<[string, string]> => {
+        try {
+          return [id, (await fetchInsteonDevice(this.hass, id)).aldb_status];
+        } catch (_err) {
+          return [id, "unknown"];
+        }
+      }),
+    );
+    if (this.isConnected) {
+      this._linkStatus = Object.fromEntries(statuses);
+    }
+  }, LINK_STATUS_REFRESH_MS);
 
   private _columns = memoizeOne(
     (): DataTableColumnContainer => ({
@@ -114,6 +174,7 @@ export class InsteonDevicesPanel extends LitElement {
       },
       address: {
         title: this.insteon.localize("devices.fields.address"),
+        minWidth: "90px",
         sortable: true,
         filterable: true,
         direction: "asc",
@@ -141,34 +202,58 @@ export class InsteonDevicesPanel extends LitElement {
         direction: "asc",
         showNarrow: false,
       },
+      link_status: {
+        title: this.insteon.localize("devices.fields.link_status"),
+        template: (device: DeviceRowData) =>
+          device.link_status
+            ? html`<insteon-link-status-chip
+                .status=${device.aldb_status}
+                .label=${device.link_status}
+              ></insteon-link-status-chip>`
+            : nothing,
+        valueColumn: "link_status_order",
+        minWidth: "160px",
+        sortable: true,
+        filterable: true,
+        groupable: true,
+        direction: "asc",
+        showNarrow: true,
+      },
     }),
   );
 
-  private _insteonDevices = memoizeOne((devices: DeviceRegistryEntry[]) => {
-    const areaLookup: { [areaId: string]: AreaRegistryEntry } = {};
-    for (const area of this._areas) {
-      areaLookup[area.area_id] = area;
-    }
+  private _insteonDevices = memoizeOne(
+    (devices: DeviceRegistryEntry[], linkStatus: Record<string, string>) => {
+      const areaLookup: { [areaId: string]: AreaRegistryEntry } = {};
+      for (const area of this._areas) {
+        areaLookup[area.area_id] = area;
+      }
 
-    const insteonDevices: DeviceRowData[] = devices.map((device) => {
-      const identifier = device.identifiers.find((ident) => ident[0] === "insteon");
-      const address = identifier ? identifier[1] : "";
-      const name = device.name || "";
-      const description = name.endsWith(address)
-        ? name.substring(0, name.length - address.length).trim()
-        : name;
-      const deviceRowdata: DeviceRowData = {
-        id: device.id,
-        name: device.name_by_user || device.name || "No device name",
-        address,
-        description,
-        model: device.model || "",
-        area: device.area_id ? areaLookup[device.area_id].name : "",
-      };
-      return deviceRowdata;
-    });
-    return insteonDevices;
-  });
+      const insteonDevices: DeviceRowData[] = devices.map((device) => {
+        const identifier = device.identifiers.find((ident) => ident[0] === "insteon");
+        const address = identifier ? identifier[1] : "";
+        const name = device.name || "";
+        const description = name.endsWith(address)
+          ? name.substring(0, name.length - address.length).trim()
+          : name;
+        // X10 devices have no link database, but the backend calls it loaded.
+        const aldbStatus = address.startsWith("X10") ? undefined : linkStatus[device.id];
+        const deviceRowdata: DeviceRowData = {
+          id: device.id,
+          name: device.name_by_user || device.name || "No device name",
+          address,
+          description,
+          model: device.model || "",
+          area: device.area_id ? areaLookup[device.area_id].name : "",
+          aldb_status: aldbStatus,
+          link_status: aldbStatus && this.insteon.localize("aldb.status." + aldbStatus),
+          link_status_order: aldbStatus ? LINK_STATUS_ORDER.indexOf(aldbStatus) : undefined,
+        };
+        return deviceRowdata;
+      });
+      return insteonDevices;
+    },
+  );
 
   protected render(): TemplateResult | void {
     return html`
@@ -177,7 +262,7 @@ export class InsteonDevicesPanel extends LitElement {
         .narrow=${this.narrow}
         .tabs=${insteonMainTabs}
         .route=${this.route}
-        .data=${this._insteonDevices(this._devices)}
+        .data=${this._insteonDevices(this._devices, this._linkStatus)}
         .columns=${this._columns()}
         @row-click=${this._handleRowClicked}
         clickable
