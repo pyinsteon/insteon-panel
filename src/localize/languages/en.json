@@ -151,7 +151,45 @@
       },
       "load_aldb": "The All-Link Database for device ",
       "load_aldb_1": " will load in the background. If this is a battery operated device, you will need to trigger the device to wake up before the ALDB will load.",
-      "remove_record": "The record will be removed from device "
+      "remove_record": "The record will be removed from device ",
+      "batch": {
+        "checking": "Checking the selected devices",
+        "nothing": "None of the selected links can be changed now.",
+        "skipped": "These links will be left unchanged:",
+        "links": "{count, plural, one {# link} other {# links}}",
+        "stop": "Stop",
+        "stopping": "Stopping",
+        "progress": "Working on {name} ({current} of {total}). This can take several minutes per device.",
+        "results": "Results",
+        "waiting": "Waiting",
+        "create": {
+          "action": "Create missing links",
+          "confirm": "Create {links, plural, one {# link} other {# links}} on {devices, plural, one {# device} other {# devices}}?",
+          "detail": "The new links use the default link data. Each device is written and read back in turn.",
+          "submit": "Create"
+        },
+        "delete": {
+          "action": "Delete links",
+          "confirm": "Delete {links, plural, one {# link} other {# links}} from {devices, plural, one {# device} other {# devices}}?",
+          "detail": "Each device is written and read back in turn.",
+          "submit": "Delete"
+        },
+        "result": {
+          "create": "{count, plural, one {# link} other {# links}} created",
+          "delete": "{count, plural, one {# link} other {# links}} deleted",
+          "failed": "{written} of {total} links written. The device did not respond as expected.",
+          "failed_pending": "{written} of {total} links written. Unwritten changes remain on the device's All-Link Database tab.",
+          "unconfirmed": "The result could not be confirmed. Load the All-Link Database of this device to check it.",
+          "still_loading": "The device is still being read, so the result could not be confirmed. No other device was started.",
+          "battery": "Battery powered and possibly asleep, so it is skipped. Use the menu of each row instead.",
+          "not_loaded": "The All-Link Database of this device is not loaded.",
+          "pending": "This device has unwritten changes. Write or undo them on its All-Link Database tab first.",
+          "changed": "The links of this device have changed. Reload this page and try again.",
+          "unreadable": "Could not read this device.",
+          "modem_link": "{total, plural, one {# link is} other {# links are}} kept, because the modem may not be able to control this device without {total, plural, one {it} other {them}}. To delete anyway, use the menu of each row.",
+          "not_started": "Stopped before this device."
+        }
+      }
     },
     "modem_links": {
       "caption": "Missing modem links",
