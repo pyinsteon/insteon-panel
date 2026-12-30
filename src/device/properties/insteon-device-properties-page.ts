@@ -325,11 +325,12 @@ class InsteonDevicePropertiesPage extends LitElement {
     navigate("/insteon/devices");
   };
 
-  private _noDeviceError(): void {
-    showAlertDialog(this, {
+  private async _noDeviceError(): Promise<void> {
+    // navigate() closes open dialogs, so wait until the message is closed
+    await showAlertDialog(this, {
       text: this.insteon!.localize("common.error.device_not_found"),
     });
-    this._goBack();
+    navigate("/insteon/devices");
   }
 
   private _translateSchema(schema: { [key: string]: HaFormSchema }) {
